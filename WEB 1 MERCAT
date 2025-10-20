@@ -1,0 +1,130 @@
+
+import formidable from 'formidable';
+import nodemailer from 'nodemailer';
+import fs from 'fs';
+
+export const config = { api: { bodyParser: false } };
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method not allowed' });
+
+  try {
+    const form = formidable({ multiples: false });
+    const { fields, files } = await new Promise((resolve, reject) => {
+      form.parse(req, (err, flds, fls) => (err ? reject(err) : resolve({ fields: flds, files: fls })));
+    });
+
+    const { cuenta='', nombre='', apellidos='', empresa='', telefono='', email='', asunto='Consulta', mensaje='' } = fields;
+
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: false,
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+    });
+
+    const attachments = [];
+    const f = files?.adjunto ? (Array.isArray(files.adjunto) ? files.adjunto[0] : files.adjunto) : null;
+    if (f) attachments.push({ filename: f.originalFilename, content: fs.createReadStream(f.filepath) });
+
+    const html = `
+      <h2>[Web] ${asunto} — ${nombre} ${apellidos}</h2>
+      <p><b>Empresa:</b> ${empresa || '-'} | <b>Cuenta:</b> ${cuenta}</p>
+      <p><b>Email:</b> ${email} | <b>Tel.:</b> ${telefono}</p>
+      <p><b>Mensaje:</b></p>
+      <pre style="white-space:pre-wrap">${mensaje}</pre>
+      <hr/>
+      <small>Enviado desde la web Ferretería El Mercat — ${new Date().toLocaleString('es-ES')}</small>
+    `;
+
+    await transporter.sendMail({
+      from: process.env.SMTP_FROM || process.env.SMTP_USER,
+      to: process.env.SALES_EMAIL || process.env.SMTP_USER,
+      subject: `[Web] ${asunto} — ${nombre} ${apellidos}`,
+      replyTo: email || undefined,
+      html,
+      attachments,
+    });
+
+    return res.status(200).json({ ok: true });
+  } catch (error) {
+    console.error('Contacto error:', error);
+    return res.status(500).json({ ok: false, error: 'No se pudo enviar el formulario' });
+  }
+}
+
+export default function Home(){
+  return (
+    <main style={{fontFamily:'system-ui, sans-serif',padding:'2rem'}}>
+      <h1>Ferretería El Mercat</h1>
+      <p><b>SUMINISTROS INDUSTRIALES EL MERCAT</b> — Desde 1993 dedicados al suministro integral para la industria.</p>
+      <h2>Pedidos y consultas</h2>
+      <form action="/api/contacto" method="POST" encType="multipart/form-data" style={{display:'grid',gap:'8px',maxWidth:520}}>
+        <input name="nombre" placeholder="Nombre" required/>
+        <input name="apellidos" placeholder="Apellidos" required/>
+        <input name="empresa" placeholder="Empresa (opcional)"/>
+        <input name="telefono" placeholder="Teléfono" required/>
+        <input type="email" name="email" placeholder="Email" required/>
+        <select name="asunto">
+          <option>Pedido</option>
+          <option>Presupuesto</option>
+          <option>Consulta técnica</option>
+          <option>Otros</option>
+        </select>
+        <textarea name="mensaje" rows="4" placeholder="Mensaje / Detalle del pedido"></textarea>
+        <input type="file" name="adjunto"/>
+        <label style={{fontSize:12}}><input type="checkbox" name="rgpd" required/> Acepto la política de privacidad</label>
+        <button>Enviar</button>
+        <p style={{fontSize:12,opacity:.7}}>Este formulario envía al <b>correo de atención configurado</b> (Sales Email).</p>
+      </form>
+    </main>
+  )
+}SALES_EMAIL=tu_correo@outlook.com
+SMTP_HOST=smtp.office365.com
+SMTP_PORT=587
+SMTP_USER=tu_correo@outlook.com
+SMTP_PASS=tu_contraseña_o_app_password
+SMTP_FROM=tu_correo@outlook.com
+
+node_modules
+.next
+out
+.env
+.env*.local
+.DS_Store
+
+{
+  "name": "ferreteria-el-mercat",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "14.2.5",
+    "react": "18.2.0",
+    "react-dom": "18.2.0",
+    "formidable": "3.5.1",
+    "nodemailer": "6.9.13"
+  }
+}
+# Ferretería El Mercat — GitHub Ready (Render)
+
+## Subir a GitHub
+1. Crea repo `ferreteria-el-mercat`.
+2. Upload files → arrastra todo el contenido de esta carpeta (no subas el .zip).
+3. Asegúrate de que `.gitignore` está incluido (ya viene aquí).
+
+## Deploy en Render
+- New → Web Service → conecta GitHub → selecciona el repo.
+- Runtime: Node
+- Build: `npm install && npm run build`
+- Start: `npm start`
+- Variables (Settings → Environment):
+  SALES_EMAIL, SMTP_HOST, SMTP_PORT=587, SMTP_USER, SMTP_PASS, SMTP_FROM
+
+## Probar
+- Ve a la Home y envía el formulario.
+- Si falla, revisa Logs y verifica las variables (Outlook/Office365).
